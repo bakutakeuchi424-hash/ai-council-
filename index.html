@@ -68,13 +68,15 @@ const save=async next=>{next.updatedAt=new Date().toISOString();const k=stagesOf
 next.stage=k?NAMES[k]+' '+members(k).filter(a=>got(next,k)[a]).length+'/'+members(k).length:'完了';
 try{await db('readwrite',s=>s.put(next));detail(next)}catch(e){fail()}};
 const copy=(text,status)=>navigator.clipboard.writeText(text).then(()=>status.textContent='コピーしました',()=>status.textContent='コピーできませんでした。長押しでコピーしてください');
-function aiCard(m,key,ai,isNext,editable,editing){const saved=got(m,key)[ai],box=el('div','',{className:'card '+ai}),status=el('div','',{role:'status'});
+function aiCard(m,key,ai,isNext,editable,editing){const saved=got(m,key)[ai],box=el('div','',{className:'card '+ai+(isNext?' next':'')}),status=el('div','',{role:'status'});
 box.append(el('strong',ai+'｜'+m.roles[ai]+(saved&&!editing?'　✅ 保存済み':isNext?'　👉 次はここ':'')));
 if(saved&&!editing){const d=el('details');d.append(el('summary','回答を見る（'+new Date(saved.savedAt).toLocaleString('ja-JP')+'）'),el('div',saved.text));
 box.append(d,btn('回答をコピー',()=>copy(saved.text,status)),status);if(editable)box.append(btn('入力し直す',()=>box.replaceWith(aiCard(m,key,ai,false,true,true))));return box}
 const prompt=promptFor(m,ai,key),input=el('textarea','',{placeholder:ai+'の回答をここに貼り付け'});if(saved)input.value=saved.text;
 const d=el('details');d.append(el('summary','指示文を見る'),el('div',prompt));
-box.append(d,btn('① 指示文をコピー',()=>copy(prompt,status),isNext?'main':''),btn('② '+ai+'を開く（'+new URL(URLS[ai]).host+'）',()=>window.open(URLS[ai],'_blank')),input,
+box.append(d,btn('① コピーして '+ai+' を開く',()=>{copy(prompt,status);window.open(URLS[ai],'_blank')},isNext?'main':''),
+btn('コピーだけする',()=>copy(prompt,status)),
+btn('② 回答を貼り付ける',()=>navigator.clipboard.readText().then(t=>{input.value=t},()=>status.textContent='貼り付けできませんでした。入力欄を長押ししてペーストしてください')),input,
 btn('③ 回答を保存',()=>{const text=input.value.trim();
 if(!text)return alert('回答が空欄です。');
 if(text===prompt.trim())return alert('指示文が貼り付けられています。AIの回答を貼り付けてください。');
@@ -91,7 +93,7 @@ if(k===cur)nodes.push(el('h1',NAMES[k]),...cards);else{const d=el('details');d.a
 if(cur==='final'&&m.extraRounds<2&&!Object.keys(got(m,'final')).length)nodes.push(btn('討論をもう1回追加する（+3回）',()=>save({...m,extraRounds:m.extraRounds+1})));
 if(!cur)nodes.splice(1,0,exports(m));
 show(m.title,...nodes,btn('一覧へ戻る',home,'main'),btn('この会議を複製（回答は空）',()=>duplicate(m)),
-btn('この会議を削除',async()=>{if(!confirm('削除すると元に戻せません。削除しますか？'))return;try{await db('readwrite',s=>s.delete(m.id));home()}catch(e){fail()}}))}
+btn('この会議を削除',async()=>{if(!confirm('削除すると元に戻せません。削除しますか？'))return;try{await db('readwrite',s=>s.delete(m.id));home()}catch(e){fail()}}));app.querySelector?.('.next')?.scrollIntoView()}
 
 async function share(name,text,type){const file=new File([text],name,{type});
 if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')alert('書き出せませんでした。')}return}
