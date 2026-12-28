@@ -1,15 +1,18 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AI COUNCIL</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
-<style>
-:root{--bg:#eef1f7;--fg:#151b33;--card:#fff;--ac:#3346a8;--on:#fff;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#10152b;--fg:#e8ebf8;--card:#1a2142;--ac:#93a4ff;--on:#10152b}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}
-h1{font-size:22px;margin:0 0 12px;letter-spacing:.06em}
-.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-button,input,textarea,select{box-sizing:border-box;width:100%;font:inherit;border:1px solid var(--ac);border-radius:10px;padding:10px;margin:4px 0;background:var(--card);color:var(--fg)}
-button{min-height:48px;color:var(--ac)}button.main{background:var(--ac);color:var(--on);font-weight:700}
-label{display:block;margin-top:12px}textarea{min-height:80px}
+<meta name="theme-color" content="#0b1020"><style>
+:root{--bg:#0b1020;--fg:#eceef6;--card:#141b31;--ac:#d6b676;--line:#2a3354;--sub:#98a1bd;color-scheme:dark}
+body{margin:0;background:radial-gradient(120% 40% at 50% 0,#1c2650,transparent) var(--bg);min-height:100vh;color:var(--fg);font:16px/1.7 -apple-system,sans-serif;padding:calc(24px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom))}
+h1{font:600 22px/1.4 "Hiragino Mincho ProN",serif;letter-spacing:.14em;margin:18px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--ac)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.Claude{border-left:3px solid #e0915f}.Gemini{border-left:3px solid #6ea8fe}.GPT{border-left:3px solid #5fc9a0}
+.sec{color:var(--ac);font-size:12px;letter-spacing:.25em;margin-top:28px}
+button,input,textarea,select{box-sizing:border-box;width:100%;font:inherit;border:1px solid var(--line);border-radius:4px;padding:12px;margin:5px 0;background:var(--card);color:var(--fg)}
+input:focus,textarea:focus,select:focus{outline:1px solid var(--ac);border-color:var(--ac)}
+button{min-height:50px;letter-spacing:.06em}button.main,button.on{background:linear-gradient(135deg,#ecd49b,#c29c55);color:#0b1020;border:0;font-weight:700}
+.chips{display:flex;gap:6px}.chips button{font-size:12px;padding:8px 2px;letter-spacing:0}
+label{display:block;margin-top:14px;font-size:13px;color:var(--sub);letter-spacing:.08em}label>*{font-size:16px;color:var(--fg)}textarea{min-height:88px}
 </style></head><body><main id="app"></main>
 <script>
 const app=document.getElementById('app');
@@ -28,17 +31,20 @@ const fail=()=>alert('保存領域の操作に失敗しました。アプリを�
 async function home(){const list=await all();
 show('AI COUNCIL',btn('新しい会議を始める',create,'main'),
 ...(list.length?list.map(m=>btn(m.title+'（'+new Date(m.updatedAt).toLocaleDateString('ja-JP')+'）',()=>detail(m))):[el('p','会議はまだありません。')]),
-btn('バックアップを書き出す',backup),btn('バックアップから復元',restore),btn('使い方',help))}
+btn('保存した成果物',results),btn('バックアップを書き出す',backup),btn('バックアップから復元',restore),btn('使い方',help))}
 
 function select(options,value){const s=el('select');options.forEach(o=>s.append(el('option',o)));s.value=value;return s}
+function chips(options,value){const box=el('div','',{className:'chips'});box.value=value;const bs=options.map(o=>{const b=btn(o.split('（')[0],()=>{box.value=o;bs.forEach(x=>x.className='');b.className='on'},o===value?'on':'');box.append(b);return b});return box}
+const HINT={title:'例：新サービス企画会議',topic:'何を議論しますか',purpose:'会議で達成したいこと',constraints:'予算・期限・守る条件',deliverable:'例：企画書、比較表、チェックリスト'};
 function create(){const inputs={},nodes=[];
-const add=(text,input)=>{const l=el('label',text);l.append(input);nodes.push(l);return input};
-FIELDS.forEach(([k,n])=>inputs[k]=add(n+(k==='title'||k==='topic'?'（必須）':''),el(k==='title'?'input':'textarea')));
-const mode=add('会議モード',select(MODES,MODES[0]));
-const roles=AIS.map((a,i)=>add(a+'（必ず参加）の役割',select(ROLES,ROLES[[1,2,0][i]])));
-const extra=add('追加の討論ラウンド',select(['0','1','2'],'0'));
-show('会議の作成',...nodes,btn('会議を保存',async()=>{
-const m={id:crypto.randomUUID(),mode:mode.value,roles:Object.fromEntries(AIS.map((a,i)=>[a,roles[i].value])),extraRounds:+extra.value,stage:'議題整理'};
+const sec=t=>nodes.push(el('div',t,{className:'sec'}));
+const add=(text,input,cls)=>{const l=el('label',text,{className:cls||''});l.append(input);nodes.push(l)};
+FIELDS.forEach(([k,n])=>{if(k==='title')sec('01 ─ 議題');if(k==='purpose')sec('02 ─ 前提');inputs[k]=el(k==='title'?'input':'textarea','',{placeholder:HINT[k]});add(n+(k==='title'||k==='topic'?'（必須）':''),inputs[k])});
+sec('03 ─ 評議会');const mode=chips(MODES,MODES[0]);nodes.push(mode);
+const roles=AIS.map((a,i)=>{const x=select(ROLES,ROLES[[1,2,0][i]]);add(a+' の役割',x,'card '+a);return x});
+sec('04 ─ 追加の討論ラウンド');const extra=chips(['0','1','2'],'0');nodes.push(extra);
+show('会議の設計',...nodes,el('p'),btn('評議会を招集する',async()=>{
+const m={id:crypto.randomUUID(),mode:mode.value,roles:Object.fromEntries(AIS.map((a,i)=>[a,roles[i].value])),extraRounds:+extra.value,stage:'独立提案 0/3'};
 for(const k in inputs)m[k]=inputs[k].value.trim();
 if(!m.title||!m.topic)return alert('タイトルと議題を入力してください。');
 m.createdAt=m.updatedAt=new Date().toISOString();
@@ -62,7 +68,7 @@ const save=async next=>{next.updatedAt=new Date().toISOString();const k=stagesOf
 next.stage=k?NAMES[k]+' '+members(k).filter(a=>got(next,k)[a]).length+'/'+members(k).length:'完了';
 try{await db('readwrite',s=>s.put(next));detail(next)}catch(e){fail()}};
 const copy=(text,status)=>navigator.clipboard.writeText(text).then(()=>status.textContent='コピーしました',()=>status.textContent='コピーできませんでした。長押しでコピーしてください');
-function aiCard(m,key,ai,isNext,editable,editing){const saved=got(m,key)[ai],box=el('div','',{className:'card'}),status=el('div','',{role:'status'});
+function aiCard(m,key,ai,isNext,editable,editing){const saved=got(m,key)[ai],box=el('div','',{className:'card '+ai}),status=el('div','',{role:'status'});
 box.append(el('strong',ai+'｜'+m.roles[ai]+(saved&&!editing?'　✅ 保存済み':isNext?'　👉 次はここ':'')));
 if(saved&&!editing){const d=el('details');d.append(el('summary','回答を見る（'+new Date(saved.savedAt).toLocaleString('ja-JP')+'）'),el('div',saved.text));
 box.append(d,btn('回答をコピー',()=>copy(saved.text,status)),status);if(editable)box.append(btn('入力し直す',()=>box.replaceWith(aiCard(m,key,ai,false,true,true))));return box}
@@ -83,14 +89,27 @@ const editable=!list.slice(i+1).some(x=>Object.keys(got(m,x)).length),next=membe
 const cards=members(k).map(a=>aiCard(m,k,a,k===cur&&a===next,editable));
 if(k===cur)nodes.push(el('h1',NAMES[k]),...cards);else{const d=el('details');d.append(el('summary',(k==='synth'?'📄 最終成果物':'✅ '+NAMES[k])),...cards);if(k==='synth')d.open=true;nodes.push(d)}});
 if(cur==='final'&&m.extraRounds<2&&!Object.keys(got(m,'final')).length)nodes.push(btn('討論をもう1回追加する（+3回）',()=>save({...m,extraRounds:m.extraRounds+1})));
-show(m.title,...nodes,btn('一覧へ戻る',home,'main'),
+if(!cur)nodes.splice(1,0,exports(m));
+show(m.title,...nodes,btn('一覧へ戻る',home,'main'),btn('この会議を複製（回答は空）',()=>duplicate(m)),
 btn('この会議を削除',async()=>{if(!confirm('削除すると元に戻せません。削除しますか？'))return;try{await db('readwrite',s=>s.delete(m.id));home()}catch(e){fail()}}))}
 
-async function backup(){const list=await all();if(!list.length)return alert('書き出す会議がありません。');
-const name='council-backup-'+new Date().toISOString().slice(0,10)+'.json';
-const file=new File([JSON.stringify({app:'AI COUNCIL',version:1,meetings:list},null,2)],name,{type:'application/json'});
+async function share(name,text,type){const file=new File([text],name,{type});
 if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')alert('書き出せませんでした。')}return}
-const a=el('a','',{href:URL.createObjectURL(file),download:name});a.click()}
+el('a','',{href:URL.createObjectURL(file),download:name}).click()}
+const pack=list=>JSON.stringify({app:'AI COUNCIL',version:1,meetings:list},null,2);
+async function backup(){const list=await all();if(!list.length)return alert('書き出す会議がありません。');
+share('council-backup-'+new Date().toISOString().slice(0,10)+'.json',pack(list),'application/json')}
+function markdown(m){return ['# '+m.title,'## 議題',m.topic,'## GPTによる最終統合',got(m,'synth').GPT.text,'## 議論の記録',...stagesOf(m).slice(0,-1).flatMap(k=>AIS.map(a=>'### '+NAMES[k]+'／'+a+'\n\n'+got(m,k)[a].text))].join('\n\n')}
+function csv(m){const q=v=>'"'+(/^[=+\-@]/.test(v)?"'":'')+v.replace(/"/g,'""')+'"';
+return '\ufeff'+[['段階','AI','役割','回答'],...stagesOf(m).flatMap(k=>members(k).map(a=>[NAMES[k],a,m.roles[a],got(m,k)[a].text]))].map(r=>r.map(q).join(',')).join('\r\n')}
+function exports(m){const box=el('div','',{className:'card'}),status=el('div','',{role:'status'}),name=m.title.replace(/[\\\/:*?"<>|]/g,'_');
+box.append(el('strong','成果物の出力'),btn('成果物をコピー',()=>copy(got(m,'synth').GPT.text,status),'main'),
+btn('Markdownで保存',()=>share(name+'.md',markdown(m),'text/markdown')),btn('テキストで保存',()=>share(name+'.txt',got(m,'synth').GPT.text,'text/plain')),
+btn('CSVで保存（議論一覧）',()=>share(name+'.csv',csv(m),'text/csv')),btn('JSONで保存',()=>share(name+'.json',pack([m]),'application/json')),status);return box}
+async function results(){const list=(await all()).filter(m=>done(m,'synth'));
+show('成果物',...(list.length?list.map(m=>btn(m.title,()=>detail(m))):[el('p','完了した会議はまだありません。')]),btn('戻る',home,'main'))}
+async function duplicate(m){const now=new Date().toISOString(),c={...m,id:crypto.randomUUID(),title:m.title+'（複製）',answers:{},rounds:{},stage:'独立提案 0/3',createdAt:now,updatedAt:now};
+try{await db('readwrite',s=>s.add(c));detail(c)}catch(e){fail()}}
 
 function restore(){const i=el('input','',{type:'file',accept:'.json,application/json'});
 i.onchange=async()=>{try{const data=JSON.parse(await i.files[0].text());
