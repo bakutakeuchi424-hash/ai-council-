@@ -1,31 +1,71 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>AI COUNCIL 検証</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<title>AI COUNCIL</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
 <style>
-:root{--bg:#eef1f7;--fg:#151b33;--card:#fff;--ac:#3346a8;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#10152b;--fg:#e8ebf8;--card:#1a2142;--ac:#93a4ff}}
+:root{--bg:#eef1f7;--fg:#151b33;--card:#fff;--ac:#3346a8;--on:#fff;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10152b;--fg:#e8ebf8;--card:#1a2142;--ac:#93a4ff;--on:#10152b}}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}
-section{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
-h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 8px}
-button,a.b{display:block;box-sizing:border-box;width:100%;min-height:46px;margin:8px 0;padding:10px;border:1px solid var(--ac);border-radius:10px;background:none;color:var(--ac);font:inherit;text-align:center;text-decoration:none}
-textarea{box-sizing:border-box;width:100%;min-height:80px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--ac);border-radius:10px;padding:8px}
-</style></head><body>
-<h1>AI COUNCIL Phase 0 検証</h1><p id="env"></p>
-<section><h2>1. 保存と復元</h2><textarea id="memo" placeholder="テスト文を入力"></textarea>
-<button id="save">保存する</button><p id="st" role="status"></p></section>
-<section><h2>2. コピーと貼り付け</h2><button id="copy">テスト用の指示文をコピー</button><p id="cs" role="status"></p></section>
-<section><h2>3. 公式サービスを開く</h2>
-<a class="b" href="https://claude.ai/new" target="_blank" rel="noopener">Claudeを開く (claude.ai)</a>
-<a class="b" href="https://gemini.google.com/app" target="_blank" rel="noopener">Geminiを開く (gemini.google.com)</a>
-<a class="b" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPTを開く (chatgpt.com)</a>
-<p>AIの回答をコピーして戻り、上の入力欄に長押しで貼り付けて保存します。</p></section>
+h1{font-size:22px;margin:0 0 12px;letter-spacing:.06em}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+button,input,textarea,select{box-sizing:border-box;width:100%;font:inherit;border:1px solid var(--ac);border-radius:10px;padding:10px;margin:4px 0;background:var(--card);color:var(--fg)}
+button{min-height:48px;color:var(--ac)}button.main{background:var(--ac);color:var(--on);font-weight:700}
+label{display:block;margin-top:12px}textarea{min-height:80px}
+</style></head><body><main id="app"></main>
 <script>
-const $=id=>document.getElementById(id);
-$('env').textContent=(navigator.standalone?'ホーム画面版で起動中':'Safariで表示中（保存領域はホーム画面版と別です）');
-const db=new Promise((ok,ng)=>{const r=indexedDB.open('council-test',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
-db.then(d=>{const g=d.transaction('s').objectStore('s').get('memo');g.onsuccess=()=>{if(g.result){$('memo').value=g.result.text;$('st').textContent='復元できました（保存: '+g.result.at+'）'}else $('st').textContent='保存データはまだありません'}}).catch(()=>$('st').textContent='保存領域を開けません。プライベートブラウズを解除してください');
-$('save').onclick=async()=>{const text=$('memo').value.trim();if(!text){$('st').textContent='空欄は保存できません';return}
-try{const t=(await db).transaction('s','readwrite');t.objectStore('s').put({text,at:new Date().toLocaleString('ja-JP')},'memo');t.oncomplete=()=>$('st').textContent='保存しました。アプリを終了して開き直してください';t.onerror=()=>$('st').textContent='保存に失敗しました'}catch(e){$('st').textContent='保存に失敗しました'}};
-$('copy').onclick=()=>navigator.clipboard.writeText('朝の準備を10分短くする方法を3つ提案してください。').then(()=>$('cs').textContent='コピーしました',()=>$('cs').textContent='コピーできませんでした');
+const app=document.getElementById('app');
+const AIS=['Claude','Gemini','GPT'];
+const ROLES=['CHAIRMAN（議長）','CREATOR（創造）','ANALYST（分析）','DEVIL（批判）','HUMANIST（人間視点）','FUTURIST（未来）'];
+const MODES=['INVENTION（発明・アイデア）','STRATEGY（戦略・意思決定）','CREATION（創作・制作）'];
+const FIELDS=[['title','会議タイトル'],['topic','議題'],['purpose','目的'],['constraints','条件・制約'],['deliverable','成果物の希望']];
+const open=new Promise((ok,ng)=>{const r=indexedDB.open('council',1);r.onupgradeneeded=()=>r.result.createObjectStore('meetings',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
+async function db(mode,fn){const d=await open;return new Promise((ok,ng)=>{const t=d.transaction('meetings',mode),q=fn(t.objectStore('meetings'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>ng(t.error)})}
+const all=async()=>(await db('readonly',s=>s.getAll())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+function el(tag,text,props){const e=document.createElement(tag);if(text)e.textContent=text;Object.assign(e,props);return e}
+const btn=(text,fn,cls)=>el('button',text,{onclick:fn,className:cls||''});
+function show(title,...nodes){app.replaceChildren(el('h1',title),...nodes);scrollTo(0,0)}
+const fail=()=>alert('保存領域の操作に失敗しました。アプリを開き直してください。');
+
+async function home(){const list=await all();
+show('AI COUNCIL',btn('新しい会議を始める',create,'main'),
+...(list.length?list.map(m=>btn(m.title+'（'+new Date(m.updatedAt).toLocaleDateString('ja-JP')+'）',()=>detail(m))):[el('p','会議はまだありません。')]),
+btn('バックアップを書き出す',backup),btn('バックアップから復元',restore),btn('使い方',help))}
+
+function select(options,value){const s=el('select');options.forEach(o=>s.append(el('option',o)));s.value=value;return s}
+function create(){const inputs={},nodes=[];
+const add=(text,input)=>{const l=el('label',text);l.append(input);nodes.push(l);return input};
+FIELDS.forEach(([k,n])=>inputs[k]=add(n+(k==='title'||k==='topic'?'（必須）':''),el(k==='title'?'input':'textarea')));
+const mode=add('会議モード',select(MODES,MODES[0]));
+const roles=AIS.map((a,i)=>add(a+'（必ず参加）の役割',select(ROLES,ROLES[[1,2,0][i]])));
+const extra=add('追加の討論ラウンド',select(['0','1','2'],'0'));
+show('会議の作成',...nodes,btn('会議を保存',async()=>{
+const m={id:crypto.randomUUID(),mode:mode.value,roles:Object.fromEntries(AIS.map((a,i)=>[a,roles[i].value])),extraRounds:+extra.value,stage:'議題整理'};
+for(const k in inputs)m[k]=inputs[k].value.trim();
+if(!m.title||!m.topic)return alert('タイトルと議題を入力してください。');
+m.createdAt=m.updatedAt=new Date().toISOString();
+try{await db('readwrite',s=>s.add(m));detail(m)}catch(e){fail()}},'main'),btn('戻る',home))}
+
+function detail(m){const lines=FIELDS.slice(1).map(([k,n])=>n+'：'+(m[k]||'（なし）'));
+show(m.title,el('div',[...lines,'モード：'+m.mode,...AIS.map(a=>a+'：'+m.roles[a]),'追加ラウンド：'+m.extraRounds,'状態：'+m.stage].join('\n'),{className:'card'}),
+el('p','AIとの会議を進める機能は、次の段階で追加します。'),btn('一覧へ戻る',home,'main'),
+btn('この会議を削除',async()=>{if(!confirm('削除すると元に戻せません。削除しますか？'))return;try{await db('readwrite',s=>s.delete(m.id));home()}catch(e){fail()}}))}
+
+async function backup(){const list=await all();if(!list.length)return alert('書き出す会議がありません。');
+const name='council-backup-'+new Date().toISOString().slice(0,10)+'.json';
+const file=new File([JSON.stringify({app:'AI COUNCIL',version:1,meetings:list},null,2)],name,{type:'application/json'});
+if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')alert('書き出せませんでした。')}return}
+const a=el('a','',{href:URL.createObjectURL(file),download:name});a.click()}
+
+function restore(){const i=el('input','',{type:'file',accept:'.json,application/json'});
+i.onchange=async()=>{try{const data=JSON.parse(await i.files[0].text());
+const ok=data.app==='AI COUNCIL'&&Array.isArray(data.meetings)&&data.meetings.every(m=>m.id&&m.title&&m.updatedAt&&m.roles);
+if(!ok)throw 0;
+const old=new Map((await all()).map(m=>[m.id,m.updatedAt]));
+const news=data.meetings.filter(m=>!old.has(m.id)||m.updatedAt>old.get(m.id));
+await db('readwrite',s=>{news.forEach(m=>s.put(m))});alert(news.length+'件を復元しました。');home()}catch(e){alert('このファイルは復元できません。')}};
+show('復元',el('p','書き出したJSONファイルを選んでください。今ある会議は消えません。'),i,btn('戻る',home))}
+
+function help(){show('使い方',el('div','このアプリはホーム画面のアイコンから使います。\nデータはこのiPhoneの中にだけ保存されます。アプリやブラウザのデータ削除、機種変更で消えることがあるので、ときどきバックアップを書き出してください。',{className:'card'}),btn('戻る',home,'main'))}
+
+home().catch(()=>show('AI COUNCIL',el('p','保存領域を開けません。プライベートブラウズを解除して開き直してください。')));
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
