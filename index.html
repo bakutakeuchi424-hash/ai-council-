@@ -1,0 +1,31 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI COUNCIL 検証</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#eef1f7;--fg:#151b33;--card:#fff;--ac:#3346a8;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10152b;--fg:#e8ebf8;--card:#1a2142;--ac:#93a4ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}
+section{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 8px}
+button,a.b{display:block;box-sizing:border-box;width:100%;min-height:46px;margin:8px 0;padding:10px;border:1px solid var(--ac);border-radius:10px;background:none;color:var(--ac);font:inherit;text-align:center;text-decoration:none}
+textarea{box-sizing:border-box;width:100%;min-height:80px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--ac);border-radius:10px;padding:8px}
+</style></head><body>
+<h1>AI COUNCIL Phase 0 検証</h1><p id="env"></p>
+<section><h2>1. 保存と復元</h2><textarea id="memo" placeholder="テスト文を入力"></textarea>
+<button id="save">保存する</button><p id="st" role="status"></p></section>
+<section><h2>2. コピーと貼り付け</h2><button id="copy">テスト用の指示文をコピー</button><p id="cs" role="status"></p></section>
+<section><h2>3. 公式サービスを開く</h2>
+<a class="b" href="https://claude.ai/new" target="_blank" rel="noopener">Claudeを開く (claude.ai)</a>
+<a class="b" href="https://gemini.google.com/app" target="_blank" rel="noopener">Geminiを開く (gemini.google.com)</a>
+<a class="b" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPTを開く (chatgpt.com)</a>
+<p>AIの回答をコピーして戻り、上の入力欄に長押しで貼り付けて保存します。</p></section>
+<script>
+const $=id=>document.getElementById(id);
+$('env').textContent=(navigator.standalone?'ホーム画面版で起動中':'Safariで表示中（保存領域はホーム画面版と別です）');
+const db=new Promise((ok,ng)=>{const r=indexedDB.open('council-test',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
+db.then(d=>{const g=d.transaction('s').objectStore('s').get('memo');g.onsuccess=()=>{if(g.result){$('memo').value=g.result.text;$('st').textContent='復元できました（保存: '+g.result.at+'）'}else $('st').textContent='保存データはまだありません'}}).catch(()=>$('st').textContent='保存領域を開けません。プライベートブラウズを解除してください');
+$('save').onclick=async()=>{const text=$('memo').value.trim();if(!text){$('st').textContent='空欄は保存できません';return}
+try{const t=(await db).transaction('s','readwrite');t.objectStore('s').put({text,at:new Date().toLocaleString('ja-JP')},'memo');t.oncomplete=()=>$('st').textContent='保存しました。アプリを終了して開き直してください';t.onerror=()=>$('st').textContent='保存に失敗しました'}catch(e){$('st').textContent='保存に失敗しました'}};
+$('copy').onclick=()=>navigator.clipboard.writeText('朝の準備を10分短くする方法を3つ提案してください。').then(()=>$('cs').textContent='コピーしました',()=>$('cs').textContent='コピーできませんでした');
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
